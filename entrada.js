@@ -8,6 +8,6 @@ function abrir(){
   document.getElementById('entrada').hidden=valido;
   if(!valido)return;
   const marco=document.createElement('iframe');marco.title='Fútbol Base Las Palmas';
-  marco.referrerPolicy='no-referrer';marco.src='./visor.html';document.body.append(marco);
+  marco.referrerPolicy='no-referrer';marco.src='./visor.html?v=f1';document.body.append(marco);
 }
 window.addEventListener('hashchange',abrir);abrir();

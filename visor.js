@@ -5,7 +5,7 @@ const estado='fb3:generacion:1';
 const registro=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const valido=k=>/^(?:[1-9]\d*|n[a-z0-9]{9})$/.test(k);
 function leerAjustes(){const items=JSON.parse(localStorage.getItem(estado)??'{}');if(!registro(items))throw Error();return items;}
-function migracion(descifrar){
+function migracion(descifrar,familia){
   const instalar=()=>{
     const panel=document.querySelector('[data-screen=ajustes] .v3-panel');
     if(!panel||panel.querySelector('.fb-migrar'))return;
@@ -29,7 +29,7 @@ function migracion(descifrar){
         const items=Object.entries(obj.generaciones);
         if(items.length>40000||items.some(([k,y])=>!valido(k)||!Number.isInteger(y)))throw Error();
         const opciones=JSON.parse(texto(await descifrar('opciones')));if(turno!==lote)return;
-        const elegibles=items.filter(([k,y])=>opciones[k]?.includes(y));const locales=leerAjustes();
+        const elegibles=items.filter(([k,y])=>opciones[k]?.includes(y));const locales=familia?familia.leer():leerAjustes();
         const nuevos=elegibles.filter(([k])=>!Object.hasOwn(locales,k));
         if(!nuevos.length){decir('sin-cambios','Sin ajustes nuevos compatibles. No se ha modificado nada.');return;}
         propuesta=nuevos;ok.hidden=false;
@@ -41,6 +41,10 @@ function migracion(descifrar){
     ok.onclick=()=>{
       if(!propuesta)return;
       try{
+        if(familia){
+          if(!familia.importar(propuesta))throw Error();
+          area.value='';limpiar();d.open=false;return;
+        }
         const anteriores=leerAjustes();const nuevos=propuesta.filter(([k])=>!Object.hasOwn(anteriores,k));
         const completo={...anteriores,...Object.fromEntries(nuevos)};
         localStorage.setItem(estado,JSON.stringify(completo));
@@ -54,7 +58,8 @@ function migracion(descifrar){
 async function iniciar(){
   if(self===top||parent!==top||parent.location.origin!==location.origin||!window.isSecureContext)throw Error();
   const m=/^#f-([a-f0-9]{64})$/.exec(parent.location.hash);if(!m)throw Error();
-  const llave=await crypto.subtle.importKey('raw',Uint8Array.from(m[1].match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['decrypt']);
+  const semilla=Uint8Array.from(m[1].match(/../g),x=>parseInt(x,16));
+  const llave=await crypto.subtle.importKey('raw',semilla,'AES-GCM',false,['decrypt']);
   let mapa={inicio:'inicio.bin'};
   async function descifrar(nombre,signal){
     const ruta=mapa[nombre];if(!ruta||!(/^(?:inicio|datos\/[a-f0-9]{40})\.bin$/.test(ruta)))throw Error();
@@ -75,7 +80,8 @@ async function iniciar(){
     return new Response(await descifrar(nombre[1],options.signal));
   };
   document.body.innerHTML=data.html;
-  mod.start(document,window);migracion(descifrar);
+  const familia=mod.conectar?await mod.conectar(semilla,JSON.parse(texto(await descifrar('opciones'))),nativa):null;
+  const router=mod.start(document,window);migracion(descifrar,familia);familia?.arrancar(router);
 }
 document.getElementById('reintentar').onclick=()=>location.reload();
 iniciar().catch(()=>{
